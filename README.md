@@ -33,6 +33,7 @@ Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird 
 | Angabe | Wirkung |
 | --- | --- |
 | `ask: true` | Keine feste Uhrzeit, sie wird bei jedem Eintrag abgefragt. Vorgeschlagen wird die zuletzt benutzte. |
+| `hours: 12` | Nur mit `ask`. Nach dem Beginn wird das Ende automatisch 12 Stunden später eingetragen und lässt sich trotzdem ändern. |
 | `short: LG` | Kurzform für den Kalender. Im Termin steht der volle Name. |
 | `group: Termine` | Überschrift, unter der die Vorlage steht. |
 

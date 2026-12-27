@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.5.0
+/* Schicht-Karte für Home Assistant, Version 1.6.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -14,12 +14,13 @@
  *   - { name: Früh,  start: "06:00", end: "14:00", color: "#facc15" }
  *   - { name: Urlaub, color: "#22c55e" }      # ohne Zeiten = ganztägig
  *   - { name: Lehrgang, short: LG, ask: true, group: Termine }   # Uhrzeit wird jedes Mal abgefragt
+ *   - { name: Bereitschaft, ask: true, hours: 12 }   # Ende wird 12 Stunden nach dem Beginn eingetragen, bleibt aber änderbar
  *     # short = Kurzform im Kalender, group = Überschrift über den Vorlagen (beides optional)
  * view: days                  # optional, kleine Kachel mit heute und morgen statt des Monats
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.5.0";
+  const VERSION = "1.6.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -95,6 +96,7 @@
     .group { font-size: .8em; color: var(--secondary-text-color); margin: 0 2px 5px; }
     .chip.small { min-height: 44px; padding: 3px 12px; font-size: .92em; }
     .chips.erase { margin: 16px 0 14px; }
+    .chip .label, .btn.del { display: inline-flex; align-items: center; gap: 6px; --mdc-icon-size: 20px; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
     .day { position: relative; min-height: 58px; padding: 3px 1px; border-radius: 8px; overflow: hidden;
@@ -197,6 +199,7 @@
                   start: { label: "Beginn (leer = ganztägig)", selector: { text: { type: "time" } } },
                   end: { label: "Ende", selector: { text: { type: "time" } } },
                   ask: { label: "Uhrzeit jedes Mal abfragen", selector: { boolean: {} } },
+                  hours: { label: "Dauer in Stunden (Ende automatisch)", selector: { number: { min: 0, max: 23.5, step: 0.5, mode: "box" } } },
                   color: { label: "Farbe", selector: { text: { type: "color" } } },
                   short: { label: "Kurzform im Kalender", selector: { text: {} } },
                   group: { label: "Gruppe (Überschrift)", selector: { text: {} } },
@@ -227,9 +230,12 @@
         if (!start !== !end) throw new Error(`Schicht "${name}": Beginn und Ende angeben oder beides weglassen`);
         const ask = s.ask === true;
         if (ask && start) throw new Error(`Schicht "${name}": entweder feste Uhrzeit oder 'ask'`);
+        const hours = s.hours === undefined || s.hours === null || s.hours === "" ? 0 : Number(s.hours);
+        if (!(hours >= 0 && hours < 24)) throw new Error(`Schicht "${name}": 'hours' muss zwischen 0 und 24 liegen`);
+        if (hours && !ask) throw new Error(`Schicht "${name}": 'hours' geht nur zusammen mit 'ask'`);
         const color = /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : PALETTE[i % PALETTE.length];
         const text = (v) => String(v || "").trim();
-        return { name, start, end, color, ask, short: text(s.short) || name, group: text(s.group) };
+        return { name, start, end, color, ask, hours, short: text(s.short) || name, group: text(s.group) };
       });
       const entityChanged = this._config && this._config.entity !== config.entity;
       this._config = config;
@@ -507,8 +513,8 @@
     // Vorgeschlagene Uhrzeit: aus der Vorlage oder zuletzt für diesen Typ benutzt
     _times(s) {
       if (!s.ask) return { start: s.start, end: s.end };
-      const last = this._last()[s.name] || [];
-      return { start: last[0] || "", end: last[1] || "" };
+      const [start = "", end = ""] = this._last()[s.name] || [];
+      return { start, end: s.hours && start ? shiftTime(start, s.hours * 60) : end };
     }
 
     _last(name, times) {
@@ -550,7 +556,7 @@
           style: `--c:${shift.color};--t:${textOn(shift.color)}`,
           onclick,
         },
-        shift.name,
+        shift.icon ? el("span", { class: "label" }, el("ha-icon", { icon: shift.icon }), shift.name) : shift.name,
         shift.start ? el("small", {}, `${shift.start}–${shift.end}`) : null
       );
     }
@@ -736,7 +742,7 @@
           : this._groups().map(([group, shifts], i, all) => {
               // "Löschen" steht bei Gruppen in einer eigenen Zeile, sonst hinter den Vorlagen
               const last = i === all.length - 1;
-              const erase = last ? this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE)) : null;
+              const erase = last ? this._chip({ name: "Löschen", color: "#9ca3af", icon: "mdi:trash-can-outline" }, this._brush === ERASE, toggle(ERASE)) : null;
               return [
               group ? el("div", { class: "group" }, group) : null,
               el(
@@ -762,12 +768,24 @@
       const template = this._shift(edit.name);
       const timed = Boolean(template.start) || template.ask;
       const list = this._days.get(edit.date) || [];
-      const start = el("input", { type: "time", value: edit.start, required: true, oninput: (e) => (edit.start = e.target.value) });
+      const start = el("input", { type: "time", value: edit.start, required: true, oninput: (e) => begin(e.target.value) });
       const end = el("input", { type: "time", value: edit.end, required: true, oninput: (e) => (edit.end = e.target.value) });
+      // Bei Typen mit fester Dauer wandert das Ende mit, solange es nicht von Hand geändert wurde
+      let base = edit.start;
+      const begin = (value) => {
+        edit.start = value;
+        if (!value) return;
+        const minutes = template.hours * 60;
+        if (minutes && (!edit.end || (base && edit.end === shiftTime(base, minutes)))) {
+          edit.end = shiftTime(value, minutes);
+          end.value = edit.end;
+        }
+        base = value;
+      };
       const later = (minutes) => () => {
         if (!edit.start) return;
-        edit.start = shiftTime(edit.start, minutes);
-        start.value = edit.start;
+        start.value = shiftTime(edit.start, minutes);
+        begin(start.value);
       };
       const save = () => {
         if (timed) {
@@ -845,6 +863,7 @@
                     this._set(date, before, null);
                   },
                 },
+                el("ha-icon", { icon: "mdi:trash-can-outline" }),
                 "Löschen"
               )
             : null,
