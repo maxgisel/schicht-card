@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.4.2
+/* Schicht-Karte für Home Assistant, Version 1.4.3
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -19,7 +19,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.4.2";
+  const VERSION = "1.4.3";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -120,8 +120,8 @@
     .big .day .t { font-size: .8em; line-height: 1.2; }
     .big .day .more { font-size: .76em; line-height: 1.3; }
     .big .foot { font-size: 1em; }
-    ha-card.tile { box-sizing: border-box; height: 50px; padding: 0 10px; display: grid; grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: center; }
+    ha-card.tile { box-sizing: border-box; height: 50px; padding: 0 10px; display: flex; justify-content: space-evenly;
+      gap: 10px; align-items: center; }
     ha-card.tile.tap { cursor: pointer; }
     .slot { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
     .slot .icon { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--c); color: ghostwhite;
