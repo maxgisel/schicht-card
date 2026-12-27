@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.4.1
+/* Schicht-Karte für Home Assistant, Version 1.4.2
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -19,7 +19,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.4.1";
+  const VERSION = "1.4.2";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -94,6 +94,7 @@
     .chip.on small { opacity: .9; }
     .group { font-size: .8em; color: var(--secondary-text-color); margin: 0 2px 5px; }
     .chip.small { min-height: 38px; padding: 3px 12px; font-size: .92em; }
+    .chips.erase { margin: 16px 0 14px; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
     .day { position: relative; min-height: 58px; padding: 3px 1px; border-radius: 8px; overflow: hidden;
@@ -699,15 +700,21 @@
         ),
         this._readonly
           ? null
-          : this._groups().map(([group, shifts], i, all) => [
+          : this._groups().map(([group, shifts], i, all) => {
+              // "Löschen" steht bei Gruppen in einer eigenen Zeile, sonst hinter den Vorlagen
+              const last = i === all.length - 1;
+              const erase = last ? this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE)) : null;
+              return [
               group ? el("div", { class: "group" }, group) : null,
               el(
                 "div",
                 { class: "chips" },
                 shifts.map((s) => this._chip(s, this._brush === s.name, toggle(s.name))),
-                i === all.length - 1 ? this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE)) : null
+                group ? null : erase
               ),
-            ]).flat(),
+              group && erase ? el("div", { class: "chips erase" }, erase) : null,
+              ];
+            }).flat(),
         el("div", { class: "grid" }, cells),
         this._error ? el("div", { class: "foot err", role: "alert" }, this._error) : null,
         el("div", { class: "foot" }, hint)
