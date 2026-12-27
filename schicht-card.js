@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.6.0
+/* Schicht-Karte für Home Assistant, Version 1.7.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -20,7 +20,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -30,6 +30,7 @@
   const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
   const ERASE = "\u0000erase";
   const LONG_PRESS_MS = 450;
+  const SLIDE_MS = 220;
   const FEATURE = { CREATE: 1, DELETE: 2, UPDATE: 4 };
 
   const pad = (n) => String(n).padStart(2, "0");
@@ -80,7 +81,7 @@
   };
 
   const CSS = `
-    ha-card { padding: 12px; }
+    ha-card { padding: 12px; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
     button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
     .head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
@@ -97,7 +98,7 @@
     .chip.small { min-height: 44px; padding: 3px 12px; font-size: .92em; }
     .chips.erase { margin: 16px 0 14px; }
     .chip .label, .btn.del { display: inline-flex; align-items: center; gap: 6px; --mdc-icon-size: 20px; }
-    .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y; }
+    .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
     .day { position: relative; min-height: 58px; padding: 3px 1px; border-radius: 8px; overflow: hidden;
       border: 1px solid var(--divider-color, #ccc); background: none; display: flex; flex-direction: column;
@@ -168,6 +169,7 @@
       this._pending = 0;
       this._error = "";
       this._loadId = 0;
+      this._listenSwipe();
     }
 
     static getStubConfig(hass) {
@@ -488,7 +490,63 @@
       return this._set(date, old || null, { name: s.name, start: s.start, end: s.end });
     }
 
+    // Nach links oder rechts wischen blättert den Monat. Der Kalender folgt dabei dem Finger.
+    _listenSwipe() {
+      const grid = () => this.shadowRoot.querySelector(".grid");
+      this.addEventListener("pointerdown", (e) => {
+        this._swiped = false;
+        // Nur das eigene Eingabefenster ausnehmen, nicht ein Popup, in dem die Karte steckt
+        const inDialog = this.shadowRoot.querySelector("dialog")?.open;
+        this._drag = this._tile || inDialog || !e.isPrimary || e.button ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0 };
+      });
+      this.addEventListener("pointermove", (e) => {
+        const d = this._drag;
+        if (!d || d.id !== e.pointerId) return;
+        d.dx = e.clientX - d.x;
+        if (!d.on) {
+          if (Math.abs(d.dx) < 12 || Math.abs(d.dx) < 1.3 * Math.abs(e.clientY - d.y)) return;
+          d.on = true;
+          this._swiped = true; // der Klick danach zählt nicht
+          clearTimeout(this._hold);
+          this._pressed = false;
+          this.setPointerCapture(d.id);
+        }
+        if (grid()) grid().style.transform = `translateX(${d.dx / this._scale}px)`;
+      });
+      const end = (e) => {
+        const d = this._drag;
+        if (!d || d.id !== e.pointerId) return;
+        this._drag = null;
+        if (!d.on) return;
+        setTimeout(() => (this._swiped = false), 300);
+        if (e.type === "pointerup" && Math.abs(d.dx) >= 50) return void this._move(d.dx < 0 ? 1 : -1);
+        if (this._dirty) this._render();
+        else if (grid()) grid().style.transform = "";
+      };
+      this.addEventListener("pointerup", end);
+      this.addEventListener("pointercancel", end);
+      this.addEventListener(
+        "click",
+        (e) => {
+          if (!this._swiped) return;
+          e.stopPropagation();
+          e.preventDefault();
+        },
+        true
+      );
+    }
+
+    // Neuer Monat gleitet kurz herein. Wird dabei neu gezeichnet, läuft es an derselben Stelle weiter.
+    _animate() {
+      const passed = this._slide ? performance.now() - this._slide.at : Infinity;
+      if (passed > SLIDE_MS || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const from = { transform: `translateX(${this._slide.step * 25}%)`, opacity: 0 };
+      const run = this.shadowRoot.querySelector(".grid").animate([from, { transform: "none", opacity: 1 }], { duration: SLIDE_MS, easing: "ease-out" });
+      run.currentTime = passed;
+    }
+
     _move(step) {
+      this._slide = { step, at: performance.now() };
       this._month = new Date(this._month.getFullYear(), this._month.getMonth() + step, 1);
       this._days = new Map();
       this._other = new Set();
@@ -609,7 +667,7 @@
             clearTimeout(timer);
             clearTimeout(this._releaseTimer);
             this._pressed = true;
-            timer = setTimeout(() => {
+            timer = this._hold = setTimeout(() => {
               long = true;
               this._openDialog(date);
             }, LONG_PRESS_MS);
@@ -637,7 +695,7 @@
       this._releaseTimer = setTimeout(() => {
         this._pressed = false;
         if (this._dirty) this._render();
-      }, 80);
+      }, 250);
     }
 
     // Kachel: heute und morgen nebeneinander
@@ -701,8 +759,8 @@
         if (this._hass) this._show(this._renderTile());
         return;
       }
-      this._dirty = this._pressed;
-      if (this._pressed) return;
+      this._dirty = Boolean(this._pressed || (this._drag && this._drag.on));
+      if (this._dirty) return;
       const first = this._month;
       const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
       const cells = WEEKDAYS.map((d) => el("div", { class: "wd" }, d));
@@ -759,6 +817,7 @@
         el("div", { class: "foot" }, hint)
       );
       this._show(el("ha-card", {}, content));
+      this._animate();
     }
 
     _renderDialog() {

@@ -45,6 +45,7 @@ Mit `view: days` zeigt die Karte statt des Monats eine kleine Kachel mit heute u
 
 - Vorlage antippen, dann die Tage antippen.
 - Tag lange drücken, um die Uhrzeit nur für diesen Tag zu ändern. Geänderte Uhrzeiten sind im Kalender farbig hinterlegt.
+- Nach links oder rechts wischen blättert den Monat.
 - Eine eingetragene Schicht nochmal antippen, um sie zu entfernen.
 - An einem Tag können mehrere Einträge stehen. Eine Schicht mit fester Uhrzeit ersetzt die andere, alles Weitere kommt dazu. Lange drücken zeigt alle Einträge des Tages, dort lassen sie sich einzeln ändern oder löschen.
 
