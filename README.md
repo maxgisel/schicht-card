@@ -28,11 +28,24 @@ Mit `scale` wird alles größer, z. B. `scale: 1.7` für ein Popup auf einem gro
 
 Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird eine Schicht ganztägig eingetragen.
 
+### Weitere Angaben je Vorlage
+
+| Angabe | Wirkung |
+| --- | --- |
+| `ask: true` | Keine feste Uhrzeit, sie wird bei jedem Eintrag abgefragt. Vorgeschlagen wird die zuletzt benutzte. |
+| `short: LG` | Kurzform für den Kalender. Im Termin steht der volle Name. |
+| `group: Termine` | Überschrift, unter der die Vorlage steht. |
+
+### Kachel mit heute und morgen
+
+Mit `view: days` zeigt die Karte statt des Monats eine kleine Kachel mit heute und morgen. Mit `tap_action` lässt sich beim Antippen z. B. ein Popup mit dem Monat öffnen.
+
 ## Bedienen
 
 - Vorlage antippen, dann die Tage antippen.
 - Tag lange drücken, um die Uhrzeit nur für diesen Tag zu ändern. Geänderte Uhrzeiten sind im Kalender farbig hinterlegt.
 - Eine eingetragene Schicht nochmal antippen, um sie zu entfernen.
+- An einem Tag können mehrere Einträge stehen. Eine Schicht mit fester Uhrzeit ersetzt die andere, alles Weitere kommt dazu. Lange drücken zeigt alle Einträge des Tages, dort lassen sie sich einzeln ändern oder löschen.
 
 ## Google-Skript für die Farben im Google Kalender
 

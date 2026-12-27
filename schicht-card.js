@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.3.2
+/* Schicht-Karte für Home Assistant, Version 1.4.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -13,9 +13,13 @@
  * shifts:                     # optional, sonst gelten die Standardzeiten unten
  *   - { name: Früh,  start: "06:00", end: "14:00", color: "#facc15" }
  *   - { name: Urlaub, color: "#22c55e" }      # ohne Zeiten = ganztägig
+ *   - { name: Lehrgang, short: LG, ask: true, group: Termine }   # Uhrzeit wird jedes Mal abgefragt
+ *     # short = Kurzform im Kalender, group = Überschrift über den Vorlagen (beides optional)
+ * view: days                  # optional, kleine Kachel mit heute und morgen statt des Monats
+ * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.3.2";
+  const VERSION = "1.4.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -59,6 +63,7 @@
     const n = parseInt(hex.slice(1), 16);
     return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.76)).join(",")})`;
   };
+  const same = (a, b) => a.name === b.name && a.start === b.start && a.end === b.end;
   const el = (tag, props = {}, ...children) => {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
@@ -87,6 +92,8 @@
     .chip small { opacity: .75; font-size: .75em; }
     .chip.on { background: var(--c); color: var(--t); }
     .chip.on small { opacity: .9; }
+    .group { font-size: .8em; color: var(--secondary-text-color); margin: 0 2px 5px; }
+    .chip.small { min-height: 38px; padding: 3px 12px; font-size: .92em; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
     .day { position: relative; min-height: 58px; padding: 3px 1px; border-radius: 8px; overflow: hidden;
@@ -100,11 +107,28 @@
     .day.today { box-shadow: 0 0 0 2px var(--primary-text-color); }
     .day .t > span { display: block; padding: 0 .3em; border-radius: .35em; }
     .day .t > .neu { background: var(--t); color: var(--m); font-weight: 700; margin: 1px 0; }
+    .more { align-self: stretch; margin: 2px 2px 0; padding: 1px 0; border-radius: 5px; background: var(--c); color: var(--t);
+      box-shadow: 0 0 0 1px var(--card-background-color, #fff); display: flex; flex-wrap: wrap; justify-content: center;
+      column-gap: .3em; font-size: .68em; line-height: 1.15; }
+    .more b { font-weight: 600; }
+    .more .span { display: flex; flex-wrap: wrap; justify-content: center; }
+    .day .n + .more { margin-top: 4px; }
     .dot { position: absolute; right: 4px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .6; }
     .big { zoom: var(--scale); }
     .big .day .s { font-size: .95em; }
     .big .day .t { font-size: .8em; line-height: 1.2; }
+    .big .day .more { font-size: .76em; line-height: 1.3; }
     .big .foot { font-size: 1em; }
+    ha-card.tile { box-sizing: border-box; height: 50px; padding: 0 10px; display: grid; grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: center; }
+    ha-card.tile.tap { cursor: pointer; }
+    .slot { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+    .slot .icon { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--c); color: ghostwhite;
+      display: flex; align-items: center; justify-content: center; --mdc-icon-size: 24px; }
+    .slot .text { min-width: 0; line-height: 1.3; }
+    .slot .text > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .slot .a { font-size: 14px; font-weight: 500; }
+    .slot .b { font-size: 12px; color: var(--secondary-text-color); }
     .foot { margin-top: 18px; font-size: .85em; color: var(--secondary-text-color); min-height: 1.3em; }
     .err { color: var(--error-color, #db4437); }
     dialog { border: 0; border-radius: 16px; padding: 20px; width: min(340px, 86vw); box-sizing: border-box;
@@ -114,6 +138,9 @@
     .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
     .times label { font-size: .85em; color: var(--secondary-text-color); }
     .times input { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.15em; padding: 8px; margin-top: 4px;
+      border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--secondary-background-color, #f5f5f5);
+      color: var(--primary-text-color, #111); }
+    dialog select { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.1em; padding: 10px 8px; margin-bottom: 14px;
       border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--secondary-background-color, #f5f5f5);
       color: var(--primary-text-color, #111); }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -131,7 +158,7 @@
       this.attachShadow({ mode: "open" });
       const now = new Date();
       this._month = new Date(now.getFullYear(), now.getMonth(), 1);
-      this._days = new Map(); // Datum -> { name, start, end }
+      this._days = new Map(); // Datum -> Liste von { name, start, end }
       this._other = new Set(); // Tage mit fremden Terminen
       this._brush = null;
       this._queue = Promise.resolve();
@@ -151,6 +178,10 @@
           { name: "entity", required: true, selector: { entity: { domain: "calendar" } } },
           { name: "title", selector: { text: {} } },
           { name: "readonly", selector: { boolean: {} } },
+          {
+            name: "view",
+            selector: { select: { mode: "dropdown", options: [{ value: "month", label: "Monat" }, { value: "days", label: "Kachel mit heute und morgen" }] } },
+          },
           { name: "scale", selector: { number: { min: 0.5, max: 4, step: 0.1, mode: "box" } } },
           {
             name: "shifts",
@@ -163,13 +194,16 @@
                   name: { label: "Name", required: true, selector: { text: {} } },
                   start: { label: "Beginn (leer = ganztägig)", selector: { text: { type: "time" } } },
                   end: { label: "Ende", selector: { text: { type: "time" } } },
+                  ask: { label: "Uhrzeit jedes Mal abfragen", selector: { boolean: {} } },
                   color: { label: "Farbe", selector: { text: { type: "color" } } },
+                  short: { label: "Kurzform im Kalender", selector: { text: {} } },
+                  group: { label: "Gruppe (Überschrift)", selector: { text: {} } },
                 },
               },
             },
           },
         ],
-        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", scale: "Größe (1 = normal)", shifts: "Schicht-Vorlagen" })[s.name],
+        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", view: "Ansicht", scale: "Größe (1 = normal)", shifts: "Schicht-Vorlagen" })[s.name],
       };
     }
 
@@ -189,13 +223,18 @@
         const start = normTime(s.start);
         const end = normTime(s.end);
         if (!start !== !end) throw new Error(`Schicht "${name}": Beginn und Ende angeben oder beides weglassen`);
+        const ask = s.ask === true;
+        if (ask && start) throw new Error(`Schicht "${name}": entweder feste Uhrzeit oder 'ask'`);
         const color = /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : PALETTE[i % PALETTE.length];
-        return { name, start, end, color };
+        const text = (v) => String(v || "").trim();
+        return { name, start, end, color, ask, short: text(s.short) || name, group: text(s.group) };
       });
       const entityChanged = this._config && this._config.entity !== config.entity;
       this._config = config;
       this._readonly = config.readonly === true;
       this._scale = scale;
+      if (config.view && !["month", "days"].includes(config.view)) throw new Error("'view' muss month oder days sein");
+      this._tile = config.view === "days";
       if (this._readonly) {
         this._brush = null;
         this._closeDialog();
@@ -221,14 +260,23 @@
       this._onVisible = () => document.visibilityState === "visible" && this._load();
       document.addEventListener("visibilitychange", this._onVisible);
       if (this._hass && this._config) this._load();
+      // Die Kachel hängt oft tagelang an der Wand: Tageswechsel und neue Einträge mitbekommen
+      clearInterval(this._clock);
+      let minutes = 0;
+      this._clock = setInterval(() => {
+        if (!this._tile || !this._hass) return;
+        if (++minutes % 5 === 0 || this._today() !== this._shown) this._load();
+        else this._render();
+      }, 60000);
     }
 
     disconnectedCallback() {
       document.removeEventListener("visibilitychange", this._onVisible);
+      clearInterval(this._clock);
     }
 
     getCardSize() {
-      return 9;
+      return this._tile ? 1 : 9;
     }
 
     getGridOptions() {
@@ -237,6 +285,21 @@
 
     _shift(name) {
       return this._shifts.find((s) => s.name === name);
+    }
+
+    _today() {
+      return this._local(new Date()).date;
+    }
+
+    // Dienste mit fester Uhrzeit zuerst, dann Ganztägiges in der Reihenfolge der Vorlagen, dann Termine nach Uhrzeit
+    _sort(list) {
+      const rank = (e) => {
+        const i = this._shifts.findIndex((s) => s.name === e.name);
+        const s = this._shifts[i];
+        if (s.ask) return 2000;
+        return (s.start ? 0 : 1000) + i;
+      };
+      return list.sort((a, b) => rank(a) - rank(b) || (a.start || "").localeCompare(b.start || ""));
     }
 
     // ---- Kalender lesen und schreiben ----------------------------------
@@ -275,8 +338,9 @@
     async _load() {
       if (this._pending) return; // nach dem letzten Speichern wird ohnehin neu geladen
       const id = ++this._loadId;
-      const first = iso(this._month);
-      const next = iso(new Date(this._month.getFullYear(), this._month.getMonth() + 1, 1));
+      const today = this._tile && this._today();
+      const first = this._tile ? addDays(today, -1) : iso(this._month);
+      const next = this._tile ? addDays(today, 2) : iso(new Date(this._month.getFullYear(), this._month.getMonth() + 1, 1));
       try {
         const events = await this._fetch(first, next);
         if (id !== this._loadId || this._pending) return;
@@ -284,12 +348,14 @@
         this._other.clear();
         for (const ev of events) {
           if (ev.date < first) continue; // Nachtschicht vom Vormonat
-          if (this._shift(ev.summary) && !this._days.has(ev.date)) {
-            this._days.set(ev.date, { name: ev.summary, start: ev.from, end: ev.to });
+          if (this._shift(ev.summary)) {
+            const list = this._days.get(ev.date) || [];
+            this._days.set(ev.date, this._sort([...list, { name: ev.summary, start: ev.from, end: ev.to }]));
           } else {
             this._other.add(ev.date);
           }
         }
+        this._shown = today;
         if (this._loadFailed) this._error = "";
         this._loadFailed = false;
       } catch (err) {
@@ -300,15 +366,18 @@
       this._render();
     }
 
-    // want = null (löschen) oder { name, start, end }. Anzeige sofort, Speichern nacheinander.
-    _set(date, want) {
-      if (want) this._days.set(date, want);
+    // old = bisheriger Eintrag oder null (neu), want = neuer Eintrag oder null (löschen).
+    // Anzeige sofort, Speichern nacheinander.
+    _set(date, old, want) {
+      const list = (this._days.get(date) || []).filter((e) => !old || !same(e, old));
+      if (want) list.push(want);
+      if (list.length) this._days.set(date, this._sort(list));
       else this._days.delete(date);
       this._error = "";
       this._pending++;
       this._render();
       this._queue = this._queue
-        .then(() => this._store(date, want))
+        .then(() => this._store(date, old, want))
         .catch((err) => {
           this._error = `${date.slice(8)}.${date.slice(5, 7)}. nicht gespeichert: ${(err && err.message) || err}`;
         })
@@ -321,16 +390,15 @@
       return this._queue;
     }
 
-    async _store(date, want) {
+    async _store(date, old, want) {
       const entity_id = this._config.entity;
       if (!this._supports(FEATURE.CREATE) || !this._supports(FEATURE.DELETE)) {
         throw new Error("Der Kalender ist schreibgeschützt. Bei Google in der Integration Lese- und Schreibzugriff einstellen.");
       }
-      const mine = (await this._fetch(date, addDays(date, 1))).filter(
-        (ev) => ev.date === date && this._shift(ev.summary)
-      );
-      let keep = null;
-      if (want) {
+      const events = (await this._fetch(date, addDays(date, 1))).filter((ev) => ev.date === date && ev.uid);
+      const find = (entry) => entry && events.find((ev) => same(entry, { name: ev.summary, start: ev.from, end: ev.to }));
+      const before = find(old);
+      if (want && !find(want)) {
         const event = { summary: want.name };
         if (want.start) {
           event.dtstart = `${date}T${want.start}:00`;
@@ -339,22 +407,19 @@
           event.dtstart = date;
           event.dtend = addDays(date, 1);
         }
-        const old = mine.find((ev) => ev.uid && !ev.rrule && !ev.recurrence_id);
-        if (old && old.description) event.description = old.description;
-        if (old && old.location) event.location = old.location;
+        if (before && before.description) event.description = before.description;
+        if (before && before.location) event.location = before.location;
         // Google Kalender kann über Home Assistant nicht ändern. Dann wird erst der neue
         // Termin angelegt und danach der alte gelöscht, damit nie eine Schicht fehlt.
-        keep = this._supports(FEATURE.UPDATE) ? old : null;
-        if (keep) {
-          await this._hass.callWS({ type: "calendar/event/update", entity_id, uid: keep.uid, event });
-        } else {
-          await this._hass.callWS({ type: "calendar/event/create", entity_id, event });
+        if (before && this._supports(FEATURE.UPDATE) && !before.rrule && !before.recurrence_id) {
+          await this._hass.callWS({ type: "calendar/event/update", entity_id, uid: before.uid, event });
+          return;
         }
+        await this._hass.callWS({ type: "calendar/event/create", entity_id, event });
       }
-      for (const ev of mine) {
-        if (ev === keep || !ev.uid) continue;
-        const msg = { type: "calendar/event/delete", entity_id, uid: ev.uid };
-        if (ev.recurrence_id) msg.recurrence_id = ev.recurrence_id; // nur diesen einen Tag der Serie
+      if (before) {
+        const msg = { type: "calendar/event/delete", entity_id, uid: before.uid };
+        if (before.recurrence_id) msg.recurrence_id = before.recurrence_id; // nur diesen einen Tag der Serie
         await this._hass.callWS(msg);
       }
     }
@@ -363,19 +428,24 @@
 
     _isDiff(entry) {
       const s = this._shift(entry.name);
-      return Boolean(s) && (s.start !== entry.start || s.end !== entry.end);
+      return Boolean(s) && !s.ask && (s.start !== entry.start || s.end !== entry.end);
     }
 
     _tap(date) {
-      const current = this._days.get(date);
+      const list = this._days.get(date) || [];
       if (!this._brush) return this._openDialog(date);
-      if (this._brush === ERASE) return current && this._set(date, null);
-      if (current && current.name === this._brush) {
-        // Geänderte Zeiten nie aus Versehen verlieren
-        return this._isDiff(current) ? this._openDialog(date) : this._set(date, null);
+      if (this._brush === ERASE) {
+        if (list.length > 1) return this._openDialog(date); // dort auswählen, was weg soll
+        return list.length ? this._set(date, list[0], null) : undefined;
       }
       const s = this._shift(this._brush);
-      return this._set(date, { name: s.name, start: s.start, end: s.end });
+      const current = list.find((e) => e.name === s.name);
+      // Geänderte Zeiten nie aus Versehen verlieren
+      if (current) return s.ask || this._isDiff(current) ? this._edit_(date, current) : this._set(date, current, null);
+      if (s.ask) return this._edit_(date, null, s);
+      // Ein Dienst mit fester Uhrzeit ersetzt den anderen, alles Weitere kommt dazu
+      const old = s.start ? list.find((e) => this._shift(e.name).start) : null;
+      return this._set(date, old || null, { name: s.name, start: s.start, end: s.end });
     }
 
     _move(step) {
@@ -388,10 +458,34 @@
     }
 
     _openDialog(date) {
-      const current = this._days.get(date);
-      const base = current || this._shift(this._brush) || this._shifts[0];
-      this._edit = { date, name: base.name, start: base.start, end: base.end, exists: Boolean(current) };
+      const list = this._days.get(date) || [];
+      this._edit_(date, list.find((e) => e.name === this._brush) || list[0] || null, this._shift(this._brush));
+    }
+
+    // old = vorhandener Eintrag oder null für einen neuen vom Typ s
+    _edit_(date, old, s) {
+      const used = new Set((this._days.get(date) || []).map((e) => e.name));
+      const type = s || this._shifts.find((x) => !used.has(x.name)) || this._shifts[0];
+      this._edit = { date, old, ...(old || { name: type.name, ...this._times(type) }) };
       this._renderDialog();
+    }
+
+    // Vorgeschlagene Uhrzeit: aus der Vorlage oder zuletzt für diesen Typ benutzt
+    _times(s) {
+      if (!s.ask) return { start: s.start, end: s.end };
+      const last = this._last()[s.name] || [];
+      return { start: last[0] || "", end: last[1] || "" };
+    }
+
+    _last(name, times) {
+      const key = `schicht-card:${this._config.entity}`;
+      try {
+        const all = JSON.parse(localStorage.getItem(key)) || {};
+        if (name) localStorage.setItem(key, JSON.stringify({ ...all, [name]: times }));
+        return all;
+      } catch (err) {
+        return {};
+      }
     }
 
     _closeDialog() {
@@ -405,11 +499,18 @@
 
     // ---- Darstellung -----------------------------------------------------
 
+    // Vorlagen nach Gruppen, in der Reihenfolge ihres ersten Auftretens
+    _groups() {
+      const groups = new Map();
+      for (const s of this._shifts) groups.set(s.group, [...(groups.get(s.group) || []), s]);
+      return [...groups];
+    }
+
     _chip(shift, active, onclick) {
       return el(
         "button",
         {
-          class: `chip${active ? " on" : ""}`,
+          class: `chip${active ? " on" : ""}${shift.start ? "" : " small"}`,
           type: "button",
           "aria-pressed": String(active),
           style: `--c:${shift.color};--t:${textOn(shift.color)}`,
@@ -421,25 +522,35 @@
     }
 
     _renderDay(date) {
-      const entry = this._days.get(date);
+      const [entry, ...more] = this._days.get(date) || [];
       const shift = entry && this._shift(entry.name);
       const diff = entry && this._isDiff(entry);
+      const colors = (c) => `--c:${c};--t:${textOn(c)};--m:${markOn(c)}`;
       const label = parseDay(date).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-      const times = entry && entry.start ? `, ${entry.start} bis ${entry.end}${diff ? ", abweichend" : ""}` : "";
+      const spoken = (e) => e.name + (e.start ? `, ${e.start} bis ${e.end}${this._isDiff(e) ? ", abweichend" : ""}` : "");
       const props = {
         class: `day${shift ? " has" : ""}${date === iso(new Date()) ? " today" : ""}`,
         "data-date": date,
-        "aria-label": `${label}: ${entry ? entry.name + times : "keine Schicht"}`,
-        style: shift ? `--c:${shift.color};--t:${textOn(shift.color)};--m:${markOn(shift.color)}` : null,
+        "aria-label": `${label}: ${entry ? [entry, ...more].map(spoken).join("; ") : "keine Schicht"}`,
+        style: shift ? colors(shift.color) : null,
       };
       // Nur die Uhrzeit kennzeichnen, die wirklich von der Vorlage abweicht
       const time = (key) => el("span", { class: diff && entry[key] !== shift[key] ? "neu" : null }, entry[key]);
       const content = [
         el("span", { class: "n" }, String(+date.slice(8))),
-        entry ? el("span", { class: "s" }, entry.name) : null,
+        entry ? el("span", { class: "s" }, shift.short) : null,
         entry && entry.start ? el("span", { class: "t" }, time("start"), time("end")) : null,
+        more.map((e) => {
+          const s = this._shift(e.name);
+          return el(
+            "span",
+            { class: "more", style: colors(s.color) },
+            el("b", {}, s.short),
+            e.start ? el("span", { class: "span" }, el("span", {}, `${e.start}–`), el("span", {}, e.end)) : null
+          );
+        }),
         this._other.has(date) ? el("span", { class: "dot", title: "Weitere Termine im Kalender" }) : null,
-      ];
+      ].flat();
       if (this._readonly) return el("div", { ...props, role: "img" }, content);
 
       let timer = null;
@@ -489,8 +600,67 @@
       }, 80);
     }
 
+    // Kachel: heute und morgen nebeneinander
+    _renderTile() {
+      const today = this._shown;
+      const now = this._local(new Date()).time;
+      const slot = (title, date) => {
+        let list = (today && this._days.get(date)) || [];
+        let running = null;
+        if (today && date === today) {
+          // Nachtschicht von gestern, die noch läuft
+          running = (this._days.get(addDays(today, -1)) || []).find((e) => e.start && e.end <= e.start && now < e.end);
+          if (running) list = [running, ...list];
+        }
+        const [entry, ...more] = list;
+        const s = entry && this._shift(entry.name);
+        const label = (x) => (x.name.length > 10 ? x.short : x.name);
+        let times = "";
+        if (entry && entry.start) times = entry === running ? `bis ${entry.end}` : `${entry.start}–${entry.end}`;
+        if (times && !more.length) times += " Uhr";
+        const extra = more.map((e) => `${this._shift(e.name).short}${e.start ? ` ${e.start}` : ""}`);
+        const sub = [times, ...extra].filter(Boolean).join(" · ") || (entry ? "ganztägig" : "");
+        let text = "–";
+        if (entry) text = label(s);
+        else if (this._error) text = "nicht erreichbar";
+        return el(
+          "div",
+          { class: "slot", style: `--c:${s ? s.color : "#6e6e6e"}`, "data-day": title },
+          el("div", { class: "icon" }, el("ha-icon", { icon: this._config.icon || "mdi:briefcase-clock" })),
+          el("div", { class: "text" }, el("div", { class: "a" }, `${title}: ${text}`), sub ? el("div", { class: "b" }, sub) : null)
+        );
+      };
+      const action = this._config.tap_action;
+      const run = () =>
+        this.dispatchEvent(
+          new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { config: { tap_action: action }, action: "tap" } })
+        );
+      return el(
+        "ha-card",
+        {
+          class: `tile${action ? " tap" : ""}`,
+          role: action ? "button" : null,
+          tabindex: action ? "0" : null,
+          onclick: action ? run : null,
+          onkeydown: action ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), run()) : null,
+        },
+        slot("Heute", today),
+        slot("Morgen", today && addDays(today, 1))
+      );
+    }
+
+    _show(card) {
+      const old = this.shadowRoot.querySelector("ha-card");
+      if (old) old.replaceWith(card);
+      else this.shadowRoot.append(el("style", {}, CSS), card);
+    }
+
     _render() {
       if (!this._config) return;
+      if (this._tile) {
+        if (this._hass) this._show(this._renderTile());
+        return;
+      }
       this._dirty = this._pressed;
       if (this._pressed) return;
       const first = this._month;
@@ -504,13 +674,14 @@
         this._render();
       };
       const sums = this._shifts
-        .map((s) => [s.name, [...this._days.values()].filter((e) => e.name === s.name).length])
+        .map((s) => [s.name.length > 16 ? s.short : s.name, [...this._days.values()].flat().filter((e) => e.name === s.name).length])
         .filter(([, n]) => n)
         .map(([name, n]) => `${n}× ${name}`)
         .join(" · ");
       let hint = sums || (this._readonly ? "Keine Schichten eingetragen." : "Vorlage wählen, dann Tage antippen.");
       if (this._brush === ERASE) hint = "Löschen: Tage antippen.";
-      else if (this._brush) hint = `${this._brush}: Tage antippen. Lange drücken ändert die Uhrzeit.`;
+      else if (this._brush && this._shift(this._brush).ask) hint = `${this._brush}: Tag antippen und Uhrzeit eingeben.`;
+      else if (this._brush) hint = `${this._brush}: Tage antippen. Lange drücken öffnet den Tag.`;
 
       if (this._pending) hint = `Wird gespeichert … noch ${this._pending}`;
 
@@ -528,20 +699,20 @@
         ),
         this._readonly
           ? null
-          : el(
-              "div",
-              { class: "chips" },
-              this._shifts.map((s) => this._chip(s, this._brush === s.name, toggle(s.name))),
-              this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE))
-            ),
+          : this._groups().map(([group, shifts], i, all) => [
+              group ? el("div", { class: "group" }, group) : null,
+              el(
+                "div",
+                { class: "chips" },
+                shifts.map((s) => this._chip(s, this._brush === s.name, toggle(s.name))),
+                i === all.length - 1 ? this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE)) : null
+              ),
+            ]).flat(),
         el("div", { class: "grid" }, cells),
         this._error ? el("div", { class: "foot err", role: "alert" }, this._error) : null,
         el("div", { class: "foot" }, hint)
       );
-      const card = el("ha-card", {}, content);
-      const old = this.shadowRoot.querySelector("ha-card");
-      if (old) old.replaceWith(card);
-      else this.shadowRoot.append(el("style", {}, CSS), card);
+      this._show(el("ha-card", {}, content));
     }
 
     _renderDialog() {
@@ -549,6 +720,8 @@
       const old = this.shadowRoot.querySelector("dialog");
       if (old) old.remove();
       const template = this._shift(edit.name);
+      const timed = Boolean(template.start) || template.ask;
+      const list = this._days.get(edit.date) || [];
       const start = el("input", { type: "time", value: edit.start, required: true, oninput: (e) => (edit.start = e.target.value) });
       const end = el("input", { type: "time", value: edit.end, required: true, oninput: (e) => (edit.end = e.target.value) });
       const later = (minutes) => () => {
@@ -557,14 +730,16 @@
         start.value = edit.start;
       };
       const save = () => {
-        if (template.start) {
+        if (timed) {
           if (!edit.start) return start.focus();
           if (!edit.end) return end.focus();
         }
-        const { date, name } = edit;
-        const want = template.start ? { name, start: edit.start, end: edit.end } : { name, start: null, end: null };
+        const { date, name, old: before } = edit;
+        const want = timed ? { name, start: edit.start, end: edit.end } : { name, start: null, end: null };
+        if (template.ask) this._last(name, [edit.start, edit.end]);
         this._closeDialog();
-        return this._set(date, want);
+        if (list.some((e) => same(e, want))) return undefined; // nichts geändert oder schon vorhanden
+        return this._set(date, before, want);
       };
       const title = parseDay(edit.date).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
       const dialog = el(
@@ -577,17 +752,33 @@
           },
         },
         el("h2", {}, title),
+        list.length
+          ? el(
+              "div",
+              { class: "chips" },
+              list.map((e) => {
+                const { short, color } = this._shift(e.name);
+                return this._chip({ name: short, color, start: e.start, end: e.end }, Boolean(edit.old) && same(e, edit.old), () => this._edit_(edit.date, e));
+              }),
+              this._chip({ name: "+ Weiterer", color: "#9ca3af" }, !edit.old, () => this._edit_(edit.date, null))
+            )
+          : null,
         el(
-          "div",
-          { class: "chips" },
-          this._shifts.map((s) =>
-            this._chip(s, s.name === edit.name, () => {
-              Object.assign(edit, { name: s.name, start: s.start, end: s.end });
+          "select",
+          {
+            "aria-label": "Art des Eintrags",
+            onchange: (e) => {
+              const s = this._shift(e.target.value);
+              Object.assign(edit, { name: s.name, ...this._times(s) });
               this._renderDialog();
-            })
-          )
+            },
+          },
+          this._groups().map(([group, shifts]) => {
+            const options = shifts.map((s) => el("option", { value: s.name, selected: s.name === edit.name }, s.name));
+            return group ? el("optgroup", { label: group }, options) : options;
+          }).flat()
         ),
-        template.start
+        timed
           ? [
               el("div", { class: "times" }, el("label", {}, "Beginn", start), el("label", {}, "Ende", end)),
               el(
@@ -596,22 +787,22 @@
                 el("button", { class: "btn", type: "button", onclick: later(-60) }, "1 h früher"),
                 el("button", { class: "btn", type: "button", onclick: later(60) }, "1 h später")
               ),
-              el("p", { class: "hint" }, "Gilt nur für diesen Tag. Die Vorlage bleibt unverändert."),
+              template.ask ? null : el("p", { class: "hint" }, "Gilt nur für diesen Tag. Die Vorlage bleibt unverändert."),
             ]
           : null,
         el(
           "div",
           { class: "actions" },
-          edit.exists
+          edit.old
             ? el(
                 "button",
                 {
                   class: "btn del",
                   type: "button",
                   onclick: () => {
-                    const { date } = edit;
+                    const { date, old: before } = edit;
                     this._closeDialog();
-                    this._set(date, null);
+                    this._set(date, before, null);
                   },
                 },
                 "Löschen"
