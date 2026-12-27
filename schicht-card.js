@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.4.3
+/* Schicht-Karte für Home Assistant, Version 1.5.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -19,7 +19,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.4.3";
+  const VERSION = "1.5.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -93,7 +93,7 @@
     .chip.on { background: var(--c); color: var(--t); }
     .chip.on small { opacity: .9; }
     .group { font-size: .8em; color: var(--secondary-text-color); margin: 0 2px 5px; }
-    .chip.small { min-height: 38px; padding: 3px 12px; font-size: .92em; }
+    .chip.small { min-height: 44px; padding: 3px 12px; font-size: .92em; }
     .chips.erase { margin: 16px 0 14px; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
@@ -145,7 +145,7 @@
       border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--secondary-background-color, #f5f5f5);
       color: var(--primary-text-color, #111); }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .btn { border: 1px solid var(--divider-color, #ccc); background: none; border-radius: 10px; min-height: 42px; padding: 0 12px; }
+    .btn { border: 1px solid var(--divider-color, #ccc); background: none; border-radius: 10px; min-height: 44px; padding: 0 12px; }
     .btn.main { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #fff); border-color: transparent; }
     .btn.del { color: var(--error-color, #db4437); }
     .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
@@ -183,6 +183,7 @@
             name: "view",
             selector: { select: { mode: "dropdown", options: [{ value: "month", label: "Monat" }, { value: "days", label: "Kachel mit heute und morgen" }] } },
           },
+          { name: "tap_action", selector: { ui_action: {} } },
           { name: "scale", selector: { number: { min: 0.5, max: 4, step: 0.1, mode: "box" } } },
           {
             name: "shifts",
@@ -204,7 +205,7 @@
             },
           },
         ],
-        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", view: "Ansicht", scale: "Größe (1 = normal)", shifts: "Schicht-Vorlagen" })[s.name],
+        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", view: "Ansicht", tap_action: "Beim Antippen (nur Kachel)", scale: "Größe (1 = normal)", shifts: "Schicht-Vorlagen" })[s.name],
       };
     }
 
@@ -274,6 +275,7 @@
     disconnectedCallback() {
       document.removeEventListener("visibilitychange", this._onVisible);
       clearInterval(this._clock);
+      this._unwatch();
     }
 
     getCardSize() {
@@ -281,7 +283,7 @@
     }
 
     getGridOptions() {
-      return { columns: 12, min_columns: 6 };
+      return this._tile ? { columns: 12, min_columns: 6, rows: 1 } : { columns: 12, min_columns: 6 };
     }
 
     _shift(name) {
@@ -336,12 +338,43 @@
       return Boolean(state && (state.attributes.supported_features & feature));
     }
 
+    // Home Assistant meldet jede Änderung im angezeigten Zeitraum, auch wenn sie von Google kommt.
+    // Der Inhalt der Meldung wird nicht benutzt, sie stößt nur das normale Laden an.
+    _watch(from, to) {
+      const key = `${this._config.entity} ${from} ${to}`;
+      if (this._watching === key || !this.isConnected) return;
+      this._unwatch();
+      this._watching = key;
+      let first = true; // die erste Meldung ist nur der aktuelle Stand
+      const changed = () => {
+        if (first) first = false;
+        else if (this._watching === key) this._load();
+      };
+      const msg = { type: "calendar/event/subscribe", entity_id: this._config.entity, start: `${from}T00:00:00`, end: `${to}T00:00:00` };
+      this._hass.connection.subscribeMessage(changed, msg).then(
+        (stop) => {
+          if (this._watching === key) this._stop = stop;
+          else stop();
+        },
+        () => {
+          if (this._watching === key) this._watching = null; // beim nächsten Laden nochmal versuchen
+        }
+      );
+    }
+
+    _unwatch() {
+      if (this._stop) this._stop();
+      this._stop = null;
+      this._watching = null;
+    }
+
     async _load() {
       if (this._pending) return; // nach dem letzten Speichern wird ohnehin neu geladen
       const id = ++this._loadId;
       const today = this._tile && this._today();
       const first = this._tile ? addDays(today, -1) : iso(this._month);
       const next = this._tile ? addDays(today, 2) : iso(new Date(this._month.getFullYear(), this._month.getMonth() + 1, 1));
+      this._watch(first, next);
       try {
         const events = await this._fetch(first, next);
         if (id !== this._loadId || this._pending) return;
