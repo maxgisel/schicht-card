@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.2.0
+/* Schicht-Karte für Home Assistant, Version 1.3.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -9,12 +9,13 @@
  * entity: calendar.schichten
  * title: Schichten            # optional
  * readonly: true              # optional, nur ansehen (ohne Vorlagen, Tippen macht nichts)
+ * scale: 1.7                  # optional, alles größer darstellen, z. B. für ein Popup (0.5 bis 4)
  * shifts:                     # optional, sonst gelten die Standardzeiten unten
  *   - { name: Früh,  start: "06:00", end: "14:00", color: "#facc15" }
  *   - { name: Urlaub, color: "#22c55e" }      # ohne Zeiten = ganztägig
  */
 (() => {
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -93,7 +94,11 @@
     .day.today { box-shadow: 0 0 0 2px var(--primary-text-color); }
     .day.diff .t { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
     .dot { position: absolute; right: 4px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .6; }
-    .foot { margin-top: 8px; font-size: .85em; color: var(--secondary-text-color); min-height: 1.3em; }
+    .big { zoom: var(--scale); }
+    .big .day .s { font-size: .95em; }
+    .big .day .t { font-size: .8em; line-height: 1.2; }
+    .big .foot { font-size: 1em; }
+    .foot { margin-top: 18px; font-size: .85em; color: var(--secondary-text-color); min-height: 1.3em; }
     .err { color: var(--error-color, #db4437); }
     dialog { border: 0; border-radius: 16px; padding: 20px; width: min(340px, 86vw); box-sizing: border-box;
       background: var(--card-background-color, #fff); color: var(--primary-text-color, #111); }
@@ -139,6 +144,7 @@
           { name: "entity", required: true, selector: { entity: { domain: "calendar" } } },
           { name: "title", selector: { text: {} } },
           { name: "readonly", selector: { boolean: {} } },
+          { name: "scale", selector: { number: { min: 0.5, max: 4, step: 0.1, mode: "box" } } },
           {
             name: "shifts",
             selector: {
@@ -156,7 +162,7 @@
             },
           },
         ],
-        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", shifts: "Schicht-Vorlagen" })[s.name],
+        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", scale: "Größe (1 = normal)", shifts: "Schicht-Vorlagen" })[s.name],
       };
     }
 
@@ -164,6 +170,8 @@
       if (!config.entity || !String(config.entity).startsWith("calendar.")) {
         throw new Error("Bitte bei 'entity' einen Kalender angeben, z. B. calendar.schichten");
       }
+      const scale = config.scale === undefined || config.scale === null ? 1 : Number(config.scale);
+      if (!(scale >= 0.5 && scale <= 4)) throw new Error("'scale' muss zwischen 0.5 und 4 liegen");
       const raw = Array.isArray(config.shifts) && config.shifts.length ? config.shifts : DEFAULT_SHIFTS;
       const names = new Set();
       this._shifts = raw.map((s, i) => {
@@ -180,6 +188,7 @@
       const entityChanged = this._config && this._config.entity !== config.entity;
       this._config = config;
       this._readonly = config.readonly === true;
+      this._scale = scale;
       if (this._readonly) {
         this._brush = null;
         this._closeDialog();
@@ -419,7 +428,7 @@
       const content = [
         el("span", { class: "n" }, String(+date.slice(8))),
         entry ? el("span", { class: "s" }, entry.name) : null,
-        entry && entry.start ? el("span", { class: "t" }, entry.start, el("br"), entry.end) : null,
+        entry && entry.start ? el("span", { class: "t" }, entry.start, this._scale > 1 ? ["–", el("wbr")] : el("br"), entry.end) : null,
         this._other.has(date) ? el("span", { class: "dot", title: "Weitere Termine im Kalender" }) : null,
       ];
       if (this._readonly) return el("div", { ...props, role: "img" }, content);
@@ -496,9 +505,10 @@
 
       if (this._pending) hint = `Wird gespeichert … noch ${this._pending}`;
 
-      const card = el(
-        "ha-card",
-        {},
+      const big = this._scale !== 1;
+      const content = el(
+        "div",
+        { class: big ? "big" : null, style: big ? `--scale:${this._scale}` : null },
         this._config.title ? el("div", { class: "title" }, this._config.title) : null,
         el(
           "div",
@@ -519,6 +529,7 @@
         this._error ? el("div", { class: "foot err", role: "alert" }, this._error) : null,
         el("div", { class: "foot" }, hint)
       );
+      const card = el("ha-card", {}, content);
       const old = this.shadowRoot.querySelector("ha-card");
       if (old) old.replaceWith(card);
       else this.shadowRoot.append(el("style", {}, CSS), card);

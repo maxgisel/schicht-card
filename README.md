@@ -24,6 +24,8 @@ shifts:
 
 Mit `readonly: true` zeigt die Karte den Monat nur an, z. B. für ein Popup: keine Vorlagen, Antippen und langes Drücken ändern nichts. Blättern geht weiterhin.
 
+Mit `scale` wird alles größer, z. B. `scale: 1.7` für ein Popup auf einem großen Bildschirm. Ohne Angabe gilt 1.
+
 Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird eine Schicht ganztägig eingetragen.
 
 ## Bedienen
