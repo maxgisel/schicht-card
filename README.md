@@ -29,3 +29,27 @@ Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird 
 - Vorlage antippen, dann die Tage antippen.
 - Tag lange drücken, um die Uhrzeit nur für diesen Tag zu ändern.
 - Eine eingetragene Schicht nochmal antippen, um sie zu entfernen.
+
+## Google-Skript für die Farben im Google Kalender
+
+**Nicht vergessen:** Zur Karte gehört ein Google-Skript. Home Assistant kann beim Eintragen in den Google Kalender keine Farben mitgeben. Das Skript gibt deshalb alle 10 Minuten jeder Schicht das Label mit demselben Namen und damit die richtige Farbe. Es läuft bei Google, nicht in Home Assistant, und wird **nicht** über den Marketplace aktualisiert.
+
+- Projekt: [script.google.com](https://script.google.com), Name „Schicht-Labels“
+- Code: [`google-script/Code.gs`](google-script/Code.gs)
+- Einstellungen: [`google-script/appsscript.json`](google-script/appsscript.json)
+
+### Einrichten
+
+1. Auf script.google.com mit dem Konto, in dem der Kalender „Schichten“ liegt, ein neues Projekt „Schicht-Labels“ anlegen.
+2. In den Projekteinstellungen (Zahnrad) „Manifestdatei ‚appsscript.json‘ im Editor anzeigen“ einschalten.
+3. Den Inhalt von `Code.gs` und `appsscript.json` aus dem Ordner `google-script` übernehmen und speichern.
+4. Die Funktion `einrichten` einmal ausführen und den Zugriff erlauben. Sie legt die Labels und den Zeitplan an. „Bereitstellen“ ist nicht nötig.
+
+### Wann muss ich dort etwas ändern?
+
+| Änderung in der Karte | Änderung im Skript |
+| --- | --- |
+| Farbe einer Schicht | Farbe in `LABELS` anpassen, `einrichten` ausführen |
+| Neue oder umbenannte Schicht | Namen in `LABELS` anpassen, `einrichten` ausführen |
+| Anderer Kalendername | `KALENDER` anpassen, `einrichten` ausführen |
+| Uhrzeiten | nichts |
