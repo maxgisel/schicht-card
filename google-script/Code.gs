@@ -28,7 +28,7 @@ function termineHolen(kalenderId, seit) {
   return termine.filter((t) => t.status !== "cancelled");
 }
 
-// Läuft jede Minute. Google erlaubt für Zeitpläne insgesamt 90 Minuten Laufzeit am Tag.
+// Läuft alle 5 Minuten. Google erlaubt für Zeitpläne insgesamt 90 Minuten Laufzeit am Tag.
 // Deshalb werden nur die Termine geprüft, die sich in den letzten 15 Minuten geändert
 // haben, und einmal pro Stunde alle.
 function schichtenLabeln() {
@@ -36,7 +36,7 @@ function schichtenLabeln() {
   if (!sperre.tryLock(0)) return; // der vorige Lauf ist noch nicht fertig
   try {
     const gemerkt = PropertiesService.getScriptProperties().getProperty("stand");
-    if (!gemerkt || new Date().getMinutes() === 0) return alleLabeln();
+    if (!gemerkt || new Date().getMinutes() < 5) return alleLabeln();
     const stand = JSON.parse(gemerkt);
     labelsSetzen(stand, termineHolen(stand.kalenderId, new Date(Date.now() - 15 * 60 * 1000)));
   } finally {
@@ -90,10 +90,10 @@ function farbenSetzen() {
   Calendar.Calendars.update(kalender, eintrag.id);
 }
 
-// Einmal von Hand ausführen. Danach läuft schichtenLabeln jede Minute.
+// Einmal von Hand ausführen. Danach läuft schichtenLabeln alle 5 Minuten.
 function einrichten() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
   farbenSetzen();
   alleLabeln();
-  ScriptApp.newTrigger("schichtenLabeln").timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger("schichtenLabeln").timeBased().everyMinutes(5).create();
 }
