@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.7.0
+/* Schicht-Karte für Home Assistant, Version 1.7.1
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -20,7 +20,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.7.0";
+  const VERSION = "1.7.1";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -96,7 +96,7 @@
     .chip.on small { opacity: .9; }
     .group { font-size: .8em; color: var(--secondary-text-color); margin: 0 2px 5px; }
     .chip.small { min-height: 44px; padding: 3px 12px; font-size: .92em; }
-    .chips.erase { margin: 16px 0 14px; }
+    .chips.erase { margin: 16px 0 10px; }
     .chip .label, .btn.del { display: inline-flex; align-items: center; gap: 6px; --mdc-icon-size: 20px; }
     .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
     .wd { text-align: center; font-size: .8em; color: var(--secondary-text-color); padding: 2px 0; }
@@ -111,8 +111,8 @@
     .day.today { box-shadow: 0 0 0 2px var(--primary-text-color); }
     .day .t > span { display: block; padding: 0 .3em; border-radius: .35em; }
     .day .t > .neu { background: var(--t); color: var(--m); font-weight: 700; margin: 1px 0; }
-    .more { align-self: stretch; margin: 2px 2px 0; padding: 1px 0; border-radius: 5px; background: var(--c); color: var(--t);
-      box-shadow: 0 0 0 1px var(--card-background-color, #fff); display: flex; flex-wrap: wrap; justify-content: center;
+    .more { align-self: stretch; margin: 4px 3px 0; padding: 1px 0; border-radius: 5px; background: var(--c); color: var(--t);
+      box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, #000); display: flex; flex-wrap: wrap; justify-content: center;
       column-gap: .3em; font-size: .68em; line-height: 1.15; }
     .more b { font-weight: 600; }
     .more .span { display: flex; flex-wrap: wrap; justify-content: center; }
@@ -513,6 +513,8 @@
         }
         if (grid()) grid().style.transform = `translateX(${d.dx / this._scale}px)`;
       });
+      // Sonst hält der Browser das Wischen für Scrollen mit Schwung und verschluckt den nächsten Tipp
+      this.addEventListener("touchmove", (e) => this._drag && this._drag.on && e.cancelable && e.preventDefault(), { passive: false });
       const end = (e) => {
         const d = this._drag;
         if (!d || d.id !== e.pointerId) return;
@@ -788,13 +790,6 @@
         "div",
         { class: big ? "big" : null, style: big ? `--scale:${this._scale}` : null },
         this._config.title ? el("div", { class: "title" }, this._config.title) : null,
-        el(
-          "div",
-          { class: "head" },
-          el("button", { class: "nav", type: "button", "aria-label": "Voriger Monat", onclick: () => this._move(-1) }, "‹"),
-          el("div", { class: "month" }, first.toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
-          el("button", { class: "nav", type: "button", "aria-label": "Nächster Monat", onclick: () => this._move(1) }, "›")
-        ),
         this._readonly
           ? null
           : this._groups().map(([group, shifts], i, all) => {
@@ -812,6 +807,13 @@
               group && erase ? el("div", { class: "chips erase" }, erase) : null,
               ];
             }).flat(),
+        el(
+          "div",
+          { class: "head" },
+          el("button", { class: "nav", type: "button", "aria-label": "Voriger Monat", onclick: () => this._move(-1) }, "‹"),
+          el("div", { class: "month" }, first.toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
+          el("button", { class: "nav", type: "button", "aria-label": "Nächster Monat", onclick: () => this._move(1) }, "›")
+        ),
         el("div", { class: "grid" }, cells),
         this._error ? el("div", { class: "foot err", role: "alert" }, this._error) : null,
         el("div", { class: "foot" }, hint)
