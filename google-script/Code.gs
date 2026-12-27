@@ -8,34 +8,60 @@ function kalenderFinden() {
   return eintrag;
 }
 
-// Alle Termine vom letzten Monat bis in ein Jahr.
-function termineHolen(kalenderId) {
+// Termine vom letzten Monat bis in ein Jahr.
+// Mit "seit" nur die, die sich seit diesem Zeitpunkt geändert haben.
+function termineHolen(kalenderId, seit) {
   const tag = 24 * 60 * 60 * 1000;
+  const optionen = {
+    timeMin: new Date(Date.now() - 31 * tag).toISOString(),
+    timeMax: new Date(Date.now() + 365 * tag).toISOString(),
+    singleEvents: true, maxResults: 2500,
+  };
+  if (seit) optionen.updatedMin = seit.toISOString();
   let termine = [], seite;
   do {
-    const antwort = Calendar.Events.list(kalenderId, {
-      timeMin: new Date(Date.now() - 31 * tag).toISOString(),
-      timeMax: new Date(Date.now() + 365 * tag).toISOString(),
-      singleEvents: true, maxResults: 2500, pageToken: seite,
-    });
+    if (seite) optionen.pageToken = seite;
+    const antwort = Calendar.Events.list(kalenderId, optionen);
     termine = termine.concat(antwort.items || []);
     seite = antwort.nextPageToken;
   } while (seite);
-  return termine;
+  return termine.filter((t) => t.status !== "cancelled");
+}
+
+// Läuft jede Minute. Google erlaubt für Zeitpläne insgesamt 90 Minuten Laufzeit am Tag.
+// Deshalb werden nur die Termine geprüft, die sich in den letzten 15 Minuten geändert
+// haben, und einmal pro Stunde alle.
+function schichtenLabeln() {
+  const sperre = LockService.getScriptLock();
+  if (!sperre.tryLock(0)) return; // der vorige Lauf ist noch nicht fertig
+  try {
+    const gemerkt = PropertiesService.getScriptProperties().getProperty("stand");
+    if (!gemerkt || new Date().getMinutes() === 0) return alleLabeln();
+    const stand = JSON.parse(gemerkt);
+    labelsSetzen(stand, termineHolen(stand.kalenderId, new Date(Date.now() - 15 * 60 * 1000)));
+  } finally {
+    sperre.releaseLock();
+  }
+}
+
+// Prüft alle Termine und merkt sich Kalender und Labels für die kurzen Läufe.
+function alleLabeln() {
+  const kalenderId = kalenderFinden().id;
+  const stand = { kalenderId: kalenderId, labelId: labelsAnlegen(kalenderId) };
+  PropertiesService.getScriptProperties().setProperty("stand", JSON.stringify(stand));
+  labelsSetzen(stand, termineHolen(kalenderId));
 }
 
 // Gibt jeder Schicht das Label mit demselben Namen.
-function schichtenLabeln() {
-  const eintrag = kalenderFinden();
-  const labelId = labelsAnlegen(eintrag.id);
+function labelsSetzen(stand, termine) {
   let anzahl = 0;
-  for (const termin of termineHolen(eintrag.id)) {
-    const id = labelId[termin.summary];
+  for (const termin of termine) {
+    const id = stand.labelId[termin.summary];
     if (!id || termin.eventLabelId === id) continue;
-    Calendar.Events.patch({ eventLabelId: id }, eintrag.id, termin.id, { eventLabelVersion: 1 });
+    Calendar.Events.patch({ eventLabelId: id }, stand.kalenderId, termin.id, { eventLabelVersion: 1 });
     anzahl++;
   }
-  console.log(anzahl + " Schichten gelabelt");
+  if (anzahl) console.log(anzahl + " Schichten gelabelt");
 }
 
 // Legt fehlende Labels an, vorhandene (auch mit geänderter Farbe) bleiben unverändert.
@@ -64,10 +90,10 @@ function farbenSetzen() {
   Calendar.Calendars.update(kalender, eintrag.id);
 }
 
-// Einmal von Hand ausführen. Danach läuft schichtenLabeln alle 10 Minuten.
+// Einmal von Hand ausführen. Danach läuft schichtenLabeln jede Minute.
 function einrichten() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
   farbenSetzen();
-  schichtenLabeln();
-  ScriptApp.newTrigger("schichtenLabeln").timeBased().everyMinutes(10).create();
+  alleLabeln();
+  ScriptApp.newTrigger("schichtenLabeln").timeBased().everyMinutes(1).create();
 }

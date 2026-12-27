@@ -49,7 +49,7 @@ Mit `view: days` zeigt die Karte statt des Monats eine kleine Kachel mit heute u
 
 ## Google-Skript für die Farben im Google Kalender
 
-**Nicht vergessen:** Zur Karte gehört ein Google-Skript. Home Assistant kann beim Eintragen in den Google Kalender keine Farben mitgeben. Das Skript gibt deshalb alle 10 Minuten jeder Schicht das Label mit demselben Namen und damit die richtige Farbe. Es läuft bei Google, nicht in Home Assistant, und wird **nicht** über den Marketplace aktualisiert.
+**Nicht vergessen:** Zur Karte gehört ein Google-Skript. Home Assistant kann beim Eintragen in den Google Kalender keine Farben mitgeben. Das Skript gibt deshalb jede Minute jeder neuen oder geänderten Schicht das Label mit demselben Namen und damit die richtige Farbe. Es läuft bei Google, nicht in Home Assistant, und wird **nicht** über den Marketplace aktualisiert.
 
 - Projekt: [script.google.com](https://script.google.com), Name „Schicht-Labels“
 - Code: [`google-script/Code.gs`](google-script/Code.gs)
