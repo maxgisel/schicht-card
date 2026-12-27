@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.3.1
+/* Schicht-Karte für Home Assistant, Version 1.3.2
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -15,7 +15,7 @@
  *   - { name: Urlaub, color: "#22c55e" }      # ohne Zeiten = ganztägig
  */
 (() => {
-  const VERSION = "1.3.1";
+  const VERSION = "1.3.2";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -52,6 +52,12 @@
     const n = parseInt(hex.slice(1), 16);
     const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
     return lum > 145 ? "#1a1a1a" : "#ffffff";
+  };
+  // Schriftfarbe im Kästchen einer geänderten Uhrzeit: auf hellem Grund etwas dunkler als die Schichtfarbe
+  const markOn = (hex) => {
+    if (textOn(hex) !== "#ffffff") return hex;
+    const n = parseInt(hex.slice(1), 16);
+    return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.76)).join(",")})`;
   };
   const el = (tag, props = {}, ...children) => {
     const node = document.createElement(tag);
@@ -92,7 +98,8 @@
     .day .t { font-size: .68em; line-height: 1.1; text-align: center; }
     .day.has { background: var(--c); color: var(--t); border-color: var(--c); }
     .day.today { box-shadow: 0 0 0 2px var(--primary-text-color); }
-    .day.diff .t { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+    .day .t > span { display: block; padding: 0 .3em; border-radius: .35em; }
+    .day .t > .neu { background: var(--t); color: var(--m); font-weight: 700; margin: 1px 0; }
     .dot { position: absolute; right: 4px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .6; }
     .big { zoom: var(--scale); }
     .big .day .s { font-size: .95em; }
@@ -420,15 +427,17 @@
       const label = parseDay(date).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
       const times = entry && entry.start ? `, ${entry.start} bis ${entry.end}${diff ? ", abweichend" : ""}` : "";
       const props = {
-        class: `day${shift ? " has" : ""}${diff ? " diff" : ""}${date === iso(new Date()) ? " today" : ""}`,
+        class: `day${shift ? " has" : ""}${date === iso(new Date()) ? " today" : ""}`,
         "data-date": date,
         "aria-label": `${label}: ${entry ? entry.name + times : "keine Schicht"}`,
-        style: shift ? `--c:${shift.color};--t:${textOn(shift.color)}` : null,
+        style: shift ? `--c:${shift.color};--t:${textOn(shift.color)};--m:${markOn(shift.color)}` : null,
       };
+      // Nur die Uhrzeit kennzeichnen, die wirklich von der Vorlage abweicht
+      const time = (key) => el("span", { class: diff && entry[key] !== shift[key] ? "neu" : null }, entry[key]);
       const content = [
         el("span", { class: "n" }, String(+date.slice(8))),
         entry ? el("span", { class: "s" }, entry.name) : null,
-        entry && entry.start ? el("span", { class: "t" }, entry.start, el("br"), entry.end) : null,
+        entry && entry.start ? el("span", { class: "t" }, time("start"), time("end")) : null,
         this._other.has(date) ? el("span", { class: "dot", title: "Weitere Termine im Kalender" }) : null,
       ];
       if (this._readonly) return el("div", { ...props, role: "img" }, content);

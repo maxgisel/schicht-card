@@ -31,7 +31,7 @@ Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird 
 ## Bedienen
 
 - Vorlage antippen, dann die Tage antippen.
-- Tag lange drücken, um die Uhrzeit nur für diesen Tag zu ändern.
+- Tag lange drücken, um die Uhrzeit nur für diesen Tag zu ändern. Geänderte Uhrzeiten sind im Kalender farbig hinterlegt.
 - Eine eingetragene Schicht nochmal antippen, um sie zu entfernen.
 
 ## Google-Skript für die Farben im Google Kalender
