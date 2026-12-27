@@ -17,9 +17,9 @@ Benötigt Home Assistant 2026.11 oder neuer. In älteren Versionen das Repositor
 type: custom:schicht-card
 entity: calendar.schichten
 shifts:
-  - { name: Früh, start: "06:00", end: "14:00", color: "#fde68a" }
-  - { name: Spät, start: "14:00", end: "22:00", color: "#fca58f" }
-  - { name: Nacht, start: "22:00", end: "06:00", color: "#93c5fd" }
+  - { name: Früh, start: "06:00", end: "14:00", color: "#facc15" }
+  - { name: Spät, start: "14:00", end: "22:00", color: "#ea580c" }
+  - { name: Nacht, start: "22:00", end: "06:00", color: "#1d4ed8" }
 ```
 
 Mit `readonly: true` zeigt die Karte den Monat nur an, z. B. für ein Popup: keine Vorlagen, Antippen und langes Drücken ändern nichts. Blättern geht weiterhin.

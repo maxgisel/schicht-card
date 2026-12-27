@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.4.0
+/* Schicht-Karte für Home Assistant, Version 1.4.1
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -19,7 +19,7 @@
  * tap_action: { ... }         # nur bei view: days, z. B. ein Popup öffnen
  */
 (() => {
-  const VERSION = "1.4.0";
+  const VERSION = "1.4.1";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -784,8 +784,8 @@
               el(
                 "div",
                 { class: "row" },
-                el("button", { class: "btn", type: "button", onclick: later(-60) }, "1 h früher"),
-                el("button", { class: "btn", type: "button", onclick: later(60) }, "1 h später")
+                el("button", { class: "btn", type: "button", onclick: later(-30) }, "30 min früher"),
+                el("button", { class: "btn", type: "button", onclick: later(30) }, "30 min später")
               ),
               template.ask ? null : el("p", { class: "hint" }, "Gilt nur für diesen Tag. Die Vorlage bleibt unverändert."),
             ]

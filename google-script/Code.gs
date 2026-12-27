@@ -1,5 +1,5 @@
 const KALENDER = "Schichten";
-const LABELS = { "Früh": "#fde68a", "Spät": "#fca58f", "Nacht": "#93c5fd" };
+const LABELS = { "Früh": "#facc15", "Spät": "#ea580c", "Nacht": "#1d4ed8" };
 
 function kalenderFinden() {
   const eintrag = Calendar.CalendarList.list().items.find(
