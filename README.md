@@ -4,9 +4,12 @@ Dashboard-Karte für Home Assistant: Schichten aus Vorlagen eintragen und die Uh
 
 ## Installieren
 
-1. In Home Assistant **Einstellungen → Marketplace → Über Link hinzufügen** öffnen.
-2. Die Adresse dieses Repositorys eintragen, Typ **Dashboard**.
-3. „Schicht-Karte“ installieren und das Dashboard neu laden.
+[![Dieses Repository im Marketplace deines Home Assistant öffnen.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=maxgisel&repository=schicht-card&category=plugin)
+
+1. Auf den Button klicken und das Repository im Marketplace hinzufügen.
+2. „Schicht-Karte“ installieren und das Dashboard neu laden.
+
+Benötigt Home Assistant 2026.11 oder neuer. In älteren Versionen das Repository in HACS als benutzerdefiniertes Repository vom Typ „Dashboard“ hinzufügen.
 
 ## Einrichten
 
