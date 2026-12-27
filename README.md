@@ -22,6 +22,8 @@ shifts:
   - { name: Nacht, start: "22:00", end: "06:00", color: "#93c5fd" }
 ```
 
+Mit `readonly: true` zeigt die Karte den Monat nur an, z. B. für ein Popup: keine Vorlagen, Antippen und langes Drücken ändern nichts. Blättern geht weiterhin.
+
 Alles lässt sich auch im Karten-Editor einstellen. Ohne `start` und `end` wird eine Schicht ganztägig eingetragen.
 
 ## Bedienen

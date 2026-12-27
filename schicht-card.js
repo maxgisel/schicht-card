@@ -1,4 +1,4 @@
-/* Schicht-Karte für Home Assistant, Version 1.1.1
+/* Schicht-Karte für Home Assistant, Version 1.2.0
  *
  * Schichten aus Vorlagen eintragen (Vorlage wählen, Tage antippen) und die
  * Uhrzeit einzelner Tage ändern, ohne die Vorlage anzufassen.
@@ -8,12 +8,13 @@
  * type: custom:schicht-card
  * entity: calendar.schichten
  * title: Schichten            # optional
+ * readonly: true              # optional, nur ansehen (ohne Vorlagen, Tippen macht nichts)
  * shifts:                     # optional, sonst gelten die Standardzeiten unten
  *   - { name: Früh,  start: "06:00", end: "14:00", color: "#facc15" }
  *   - { name: Urlaub, color: "#22c55e" }      # ohne Zeiten = ganztägig
  */
 (() => {
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
   const DEFAULT_SHIFTS = [
     { name: "Früh", start: "06:00", end: "14:00", color: "#facc15" },
     { name: "Spät", start: "14:00", end: "22:00", color: "#ea580c" },
@@ -137,6 +138,7 @@
         schema: [
           { name: "entity", required: true, selector: { entity: { domain: "calendar" } } },
           { name: "title", selector: { text: {} } },
+          { name: "readonly", selector: { boolean: {} } },
           {
             name: "shifts",
             selector: {
@@ -154,7 +156,7 @@
             },
           },
         ],
-        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", shifts: "Schicht-Vorlagen" })[s.name],
+        computeLabel: (s) => ({ entity: "Kalender", title: "Titel (optional)", readonly: "Nur ansehen (nicht bearbeiten)", shifts: "Schicht-Vorlagen" })[s.name],
       };
     }
 
@@ -177,6 +179,11 @@
       });
       const entityChanged = this._config && this._config.entity !== config.entity;
       this._config = config;
+      this._readonly = config.readonly === true;
+      if (this._readonly) {
+        this._brush = null;
+        this._closeDialog();
+      }
       if (this._brush && this._brush !== ERASE && !names.has(this._brush)) this._brush = null;
       if (this._hass) {
         if (entityChanged) this._days.clear();
@@ -403,6 +410,20 @@
       const diff = entry && this._isDiff(entry);
       const label = parseDay(date).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
       const times = entry && entry.start ? `, ${entry.start} bis ${entry.end}${diff ? ", abweichend" : ""}` : "";
+      const props = {
+        class: `day${shift ? " has" : ""}${diff ? " diff" : ""}${date === iso(new Date()) ? " today" : ""}`,
+        "data-date": date,
+        "aria-label": `${label}: ${entry ? entry.name + times : "keine Schicht"}`,
+        style: shift ? `--c:${shift.color};--t:${textOn(shift.color)}` : null,
+      };
+      const content = [
+        el("span", { class: "n" }, String(+date.slice(8))),
+        entry ? el("span", { class: "s" }, entry.name) : null,
+        entry && entry.start ? el("span", { class: "t" }, entry.start, el("br"), entry.end) : null,
+        this._other.has(date) ? el("span", { class: "dot", title: "Weitere Termine im Kalender" }) : null,
+      ];
+      if (this._readonly) return el("div", { ...props, role: "img" }, content);
+
       let timer = null;
       let long = false;
       const cancel = () => {
@@ -412,11 +433,8 @@
       return el(
         "button",
         {
-          class: `day${shift ? " has" : ""}${diff ? " diff" : ""}${date === iso(new Date()) ? " today" : ""}`,
+          ...props,
           type: "button",
-          "data-date": date,
-          "aria-label": `${label}: ${entry ? entry.name + times : "keine Schicht"}`,
-          style: shift ? `--c:${shift.color};--t:${textOn(shift.color)}` : null,
           onpointerdown: () => {
             long = false;
             clearTimeout(timer);
@@ -439,10 +457,7 @@
             if (this._dirty) this._render();
           },
         },
-        el("span", { class: "n" }, String(+date.slice(8))),
-        entry ? el("span", { class: "s" }, entry.name) : null,
-        entry && entry.start ? el("span", { class: "t" }, entry.start, el("br"), entry.end) : null,
-        this._other.has(date) ? el("span", { class: "dot", title: "Weitere Termine im Kalender" }) : null
+        content
       );
     }
 
@@ -475,7 +490,7 @@
         .filter(([, n]) => n)
         .map(([name, n]) => `${n}× ${name}`)
         .join(" · ");
-      let hint = sums || "Vorlage wählen, dann Tage antippen.";
+      let hint = sums || (this._readonly ? "Keine Schichten eingetragen." : "Vorlage wählen, dann Tage antippen.");
       if (this._brush === ERASE) hint = "Löschen: Tage antippen.";
       else if (this._brush) hint = `${this._brush}: Tage antippen. Lange drücken ändert die Uhrzeit.`;
 
@@ -492,12 +507,14 @@
           el("div", { class: "month" }, first.toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
           el("button", { class: "nav", type: "button", "aria-label": "Nächster Monat", onclick: () => this._move(1) }, "›")
         ),
-        el(
-          "div",
-          { class: "chips" },
-          this._shifts.map((s) => this._chip(s, this._brush === s.name, toggle(s.name))),
-          this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE))
-        ),
+        this._readonly
+          ? null
+          : el(
+              "div",
+              { class: "chips" },
+              this._shifts.map((s) => this._chip(s, this._brush === s.name, toggle(s.name))),
+              this._chip({ name: "Löschen", color: "#9ca3af" }, this._brush === ERASE, toggle(ERASE))
+            ),
         el("div", { class: "grid" }, cells),
         this._error ? el("div", { class: "foot err", role: "alert" }, this._error) : null,
         el("div", { class: "foot" }, hint)
